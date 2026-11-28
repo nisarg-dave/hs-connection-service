@@ -1,0 +1,26 @@
+---
+description: Java/Spring Boot conventions for hs-connection-service
+globs:
+  - "**/*.java"
+  - "**/*.sql"
+  - "**/*.kts"
+  - "**/*.{yml,yaml,properties}"
+alwaysApply: false
+---
+
+# Java / Spring Boot
+
+- Package `com.hunterseeker.connection`. Java 25 (Temurin). Spring Boot 4.2.0. Gradle Kotlin DSL (`./gradlew build`).
+- Feature packages: `person/`, `invite/`, `connection/`. Each has a controller, service, and repository.
+- Constructor injection only. No field `@Autowired`.
+- Keep business logic in plain classes, free of Spring where practical.
+- DTOs are Java records at the API edge. Never return JPA entities from a controller.
+- Use records, sealed types, and enums where they fit (`role`, `status`).
+- Validation annotations on request records. `@RestControllerAdvice` maps errors to 400 / 401 / 403 / 404 / 409. Do not return stack traces.
+- Flyway owns the schema. `spring.jpa.hibernate.ddl-auto=validate`. Migrations live in `../../src/main/resources/db/migration` as `V<n>__desc.sql` and are never edited once merged.
+- JPA: `@ManyToOne(fetch = LAZY)`. Watch for N+1. Use `show-sql` while learning.
+- Persist on PostgreSQL. No H2 in app code or production config.
+- Spring Security OAuth2 Resource Server comes later, to validate Clerk JWTs. Missing/invalid token → 401, wrong role → 403. Role comes from Person, not the request body.
+- Email uniqueness is case-insensitive. Normalize before write and lookup.
+- Integration tests use Testcontainers against real Postgres. Test behaviour, not implementation.
+- Do not add Springdoc/Swagger, WebSockets, or an in-memory auth setup unless a later decision says so.

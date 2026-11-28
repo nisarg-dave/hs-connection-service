@@ -1,0 +1,18 @@
+---
+description: Connection Service privacy invariants. Recruiter-initiated only, no directory, notes private to the Seeker.
+globs: "**/*"
+alwaysApply: true
+---
+
+# Privacy
+
+This is a private network, not a marketplace.
+
+- Only a Seeker creates invites (`POST /invites` with name + email). Never add Hunter-initiated connect, people search, or `GET /people`.
+- A Seeker's list is their Invite rows only. Query params filter that list, not the whole Person table.
+- Other Seeker's invite/connection ids return **404**. Do not confirm the row exists.
+- Notes, tags, and `displayName` live on that Seeker's Invite. Hunter or another Seeker → **403** / **404** as above. Never put note, tags, or `displayName` on Person.
+- Responses must not include another Seeker's invites, notes, tags, or `displayName`. Hunters never receive note/tag fields.
+- `DELETE /connections/:id` sets `status: removed`. It does not delete Person and does not affect other Seekers' rows.
+- Clerk JWT on every route. Role is `Person.role` after matching `clerkUserId`. Client body cannot set role.
+- Clerk signup only links `clerkUserId` to the existing Person by case-insensitive email. It never auto-accepts invites.
