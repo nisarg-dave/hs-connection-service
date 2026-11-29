@@ -37,6 +37,16 @@ Jobs, job sharing, interest/inbox for jobs, DMs, rich profiles, a people directo
 - A Seeker editing a contact's name changes only that Invite's `displayName`. It never touches the shared `Person`. Email can change only while the invite is pending and the Hunter has no `clerkUserId`.
 - Same email invited by two Seekers is two Invite rows.
 
+## API conventions (every endpoint)
+
+- Errors are RFC 9457 `application/problem+json`, mapped in one `@RestControllerAdvice`. Validation failures are **400** with an `errors` array of `{field, message}`.
+- Ids are UUIDs. A malformed or unknown id, or another user's id, returns **404**, never 400.
+- The role check runs before any lookup, so a wrong-role token gets **403** whatever the id.
+- Trim every string input before validating it.
+- Store emails lowercased and compare them case-insensitively everywhere.
+- Unknown JSON fields return **400** (`spring.jackson.deserialization.fail-on-unknown-properties=true`).
+- Per-endpoint status codes and limits are in each ticket's Technical AC in Linear.
+
 ## API (this slice)
 
 Source of truth is Linear technical AC on HUN-5 through HUN-9. Do not invent extra routes.
@@ -63,7 +73,7 @@ Source of truth is Linear technical AC on HUN-5 through HUN-9. Do not invent ext
 - Spring Security OAuth2 Resource Server comes later, to validate Clerk JWTs.
 - Feature packages (`person/`, `invite/`, `connection/`), each with controller / service / repository.
 
-Conventions live in `.cursor`. Privacy invariants live in `../.cursor`.
+Conventions live in `.cursor/rules/java-spring.mdc`. Privacy invariants live in `.cursor/rules/privacy.mdc`.
 
 ## Linear
 
