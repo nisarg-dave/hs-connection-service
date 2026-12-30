@@ -1,5 +1,5 @@
 ---
-description: Connection Service privacy invariants. Recruiter-initiated only, no directory, notes private to the Seeker.
+description: Connection Service privacy invariants. Seeker-initiated only, no directory, notes and tags private to the Seeker.
 globs: "**/*"
 alwaysApply: true
 ---
@@ -8,11 +8,10 @@ alwaysApply: true
 
 This is a private network, not a marketplace.
 
-- Only a Seeker creates invites (`POST /invites` with name + email). Never add Hunter-initiated connect, people search, or `GET /people`.
-- A Seeker's list is their Invite rows only. Query params filter that list, not the whole Person table.
-- Other Seeker's invite/connection ids return **404**. Do not confirm the row exists.
-- Notes, tags, and `displayName` live on that Seeker's Invite. Hunter or another Seeker → **403** / **404** as above. Never put note, tags, or `displayName` on Person.
-- Responses must not include another Seeker's invites, notes, tags, or `displayName`. Hunters never receive note/tag fields.
-- `DELETE /connections/:id` sets `status: removed`. It does not delete Person and does not affect other Seekers' rows.
-- Clerk JWT on every route. Role is `Person.role` after matching `clerkUserId`. Client body cannot set role.
-- Clerk signup only links `clerkUserId` to the existing Person by case-insensitive email. It never auto-accepts invites.
+- Only a Seeker creates invites (`POST /invites` with `{email}` only). Never add Hunter-initiated connect, people search, dropdowns, or `GET /users`.
+- Unknown emails and Seeker emails on `POST /invites` return the same **404** so Seekers cannot probe who is on the app.
+- Another user's invite or connection ID—or a non-accepted row on `/connections/{id}`—returns **404**. Never confirm that a row exists.
+- Wrong role returns **403**. Missing `users` row on any authenticated route except `POST /onboard` returns **403** (`https://hunterseeker.app/problems/not-onboarded`).
+- Notes and tags live on the `connections` row, never on `users`. They are private to the owning Seeker and never returned to Hunters or other Seekers.
+- `DELETE /connections/{id}` hard-deletes that Seeker's `connections` row only. It never deletes a `users` row or affects other Seekers.
+- Clerk JWT on every route. Identity (`sub`, `email`) comes only from the JWT; role comes from `users.role` after onboarding (never from the request body on other routes).

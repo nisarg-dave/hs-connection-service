@@ -2,91 +2,67 @@
 
 Hunter Seeker Connection Service. Private recruiter-to-candidate network. Not a job board.
 
-A Seeker (recruiter) invites people they met in person. Those people become Hunters on that Seeker's private list. Jobs and DMs live in other services later.
+Both Seekers and Hunters sign up on their own. A Seeker invites an existing Hunter by exact email, the Hunter accepts or declines in-app, and the Seeker manages their private list with notes and tags.
 
 ## Teaching mode
 
-Nisarg hand-writes core domain, service, and controller logic to practise DI, SOLID, and design patterns.
+Nisarg hand-writes core domain, service, and controller logic to practise DI, SOLID, and design patterns. He is new to Spring Boot (background: Java servlets).
 
-- Agents must not write those method bodies unless he explicitly asks.
-- Agents may do plumbing (build config, CI, Docker, Testcontainers setup, migration scaffolding on request), explain, and review.
-- When asked to implement core logic, sketch types and method signatures, leave every body as `TODO`, and explain just enough syntax.
-
-pstack workflow: `/architect` sketches types and signatures and leaves the bodies as `TODO`. Nisarg writes the bodies. Then `/interrogate` reviews them.
+- Do not create or edit files for core logic (entities, migrations, repositories, services, controllers, DTOs) unless he explicitly asks.
+- Plumbing (build config, CI, Docker, Testcontainers), explanations, and reviews are fine.
+- Use `/guide-me` when coaching through design or implementation.
 
 ## This service owns
 
-- `Person`: `id`, `name`, `email` (unique, case-insensitive), `role` (`seeker` | `hunter`), `clerkUserId` (nullable, unique when set), `createdAt`
-- `Invite`: `id`, `seekerPersonId`, `inviteePersonId`, `status` (`pending` | `accepted` | `declined` | `removed`), `displayName` (per-invite), `note`, `tags`, `createdAt`
+- `users`: `id` (PK, Clerk `sub`), `email`, `first_name`, `last_name`, `role` (`seeker` | `hunter`)
+- `connections`: `id`, `hunter_id` (FK → `users.id`), `seeker_id` (FK → `users.id`), `status` (`pending` | `accepted` | `declined`), `notes` (`TEXT`), `tags` (`TEXT[]`, private free-text per Seeker), `created_at`
 
-Notes, tags, and `displayName` sit on the Invite row, never on Person. Two Seekers can invite the same email and never see each other's CRM.
+One `connections` table backs both `/invites` and `/connections`. Notes and tags belong to that Seeker's row and are never shown to Hunters.
 
 ## This service does not own
 
-Jobs, job sharing, interest/inbox for jobs, DMs, rich profiles, a people directory, or a User Service. Do not add those endpoints or tables here.
+Jobs, job sharing, DMs, public profiles/directory, or email notifications (Resend is out of scope for MVP).
 
 ## Invariants
 
-- Recruiter-initiated only. No Hunter `POST /invites`. No "connect with me".
-- No people search or directory. No `GET /people`. List filters apply to the caller's own Invite rows only.
-- Other Seeker's invite/connection ids → **404**, not 403 (do not leak that the row exists).
-- Hunter hitting Seeker CRM routes (notes, tags, `GET /connections`) → **403**. Hunters never receive note/tag fields.
-- Missing/invalid Clerk JWT → **401**. Role comes from Person, not from the request body.
-- Self-invite → **400**. Status conflict (for example accept when not pending) → **409**.
-- Email is the join key between an invited Person and a later Clerk account. Do not create a second Person on Hunter signup; link `clerkUserId` by case-insensitive email. Signup never auto-accepts invites. Accept and decline are explicit Hunter actions (HUN-6).
-- A Seeker editing a contact's name changes only that Invite's `displayName`. It never touches the shared `Person`. Email can change only while the invite is pending and the Hunter has no `clerkUserId`.
-- Same email invited by two Seekers is two Invite rows.
-
-## API conventions (every endpoint)
-
-- Errors are RFC 9457 `application/problem+json`, mapped in one `@RestControllerAdvice`. Validation failures are **400** with an `errors` array of `{field, message}`.
-- Ids are UUIDs. A malformed or unknown id, or another user's id, returns **404**, never 400.
-- The role check runs before any lookup, so a wrong-role token gets **403** whatever the id.
-- Trim every string input before validating it.
-- Store emails lowercased and compare them case-insensitively everywhere.
-- Unknown JSON fields return **400** (`spring.jackson.deserialization.fail-on-unknown-properties=true`).
-- Per-endpoint status codes and limits are in each ticket's Technical AC in Linear.
+- Open signup for both Seekers and Hunters via Clerk + `POST /onboard`. Only signed-up users exist—no placeholder rows and no email linking.
+- AWS HTTP API JWT authorizer at the edge + JWT verification in the service (JWKS). Missing/invalid JWT → `401`. Identity (`sub`, `email`) comes only from the JWT.
+- Any authenticated route except `POST /onboard` returns `403` with RFC 9457 `application/problem+json` type `https://hunterseeker.app/problems/not-onboarded` if the caller has no `users` row.
+- Wrong role → `403`. Unknown, malformed, wrong-owner, or non-accepted IDs on `/connections/{id}` (and wrong-owner IDs on `/invites/{id}`) → `404` (never leak IDs).
+- Invites are Seeker-only by exact email to an existing Hunter. Unknown and Seeker emails both return `404`.
+- Duplicate `pending` or `accepted` invite → `409`; `declined` allows a new invite.
+- `DELETE /connections/{id}` hard-deletes the row.
+- Errors are RFC 9457 `application/problem+json` via one `@RestControllerAdvice`.
 
 ## API (this slice)
 
-Source of truth is Linear technical AC on HUN-5 through HUN-9. Do not invent extra routes.
+Source of truth is Linear (`HUN-5` through `HUN-9`). Do not invent extra routes.
 
 | Route | Who |
 | --- | --- |
-| `POST /invites` `{name, email}` | Seeker |
-| `GET /invites/inbox` | Hunter |
-| `POST /invites/:id/accept` | Hunter |
-| `POST /invites/:id/decline` | Hunter |
-| `GET /connections`, `GET /connections/:id` | Seeker |
-| `PATCH /connections/:id` | Seeker (`displayName`; email only if pending and no `clerkUserId`) |
-| `DELETE /connections/:id` | Seeker (sets `removed`, does not delete Person) |
-| `PUT /connections/:id/note` | Seeker |
-| `PUT /connections/:id/tags` | Seeker |
-| `GET /me` | caller |
+| `POST /onboard` `{firstName, lastName, role}` | Caller |
+| `GET /me` | Caller |
+| `POST /invites` `{email}` | Seeker |
+| `GET /invites` | Hunter (`pending` only) |
+| `PATCH /invites/{id}` `{status}` | Hunter (`accepted` \| `declined`) |
+| `GET /connections` | Seeker (`accepted` only) |
+| `PATCH /connections/{id}` `{notes, tags}` | Seeker (`accepted` only) |
+| `DELETE /connections/{id}` | Seeker (`accepted` only, hard delete) |
 
 ## Stack
 
-- Java 25 (Temurin) + Spring Boot 4.2.0
-- Gradle Kotlin DSL. Run with `./gradlew build`. Do not install a global Gradle.
-- Package / artifact: `com.hunterseeker.connection`. GitHub repo: `hs-connection-service`.
-- Spring Web, Validation, Spring Data JPA/Hibernate, PostgreSQL, Flyway, Testcontainers, Actuator.
-- Spring Security OAuth2 Resource Server comes later, to validate Clerk JWTs.
-- Feature packages (`person/`, `invite/`, `connection/`), each with controller / service / repository.
+- Java 25 (Temurin) + Spring Boot 4.2.0, Gradle Kotlin DSL (`./gradlew build`).
+- Package: `com.hunterseeker.connection`. Repo: `hs-connection-service`.
+- Spring Web, Validation, Spring Data JPA/Hibernate, PostgreSQL 19, Flyway (`ddl-auto=validate`), Testcontainers, Actuator, Spring Security OAuth2 Resource Server (Clerk JWT/JWKS).
+- Feature packages (`user/`, `invite/`, `connection/`), each with controller / service / repository.
 
 Conventions live in `.cursor/rules/java-spring.mdc`. Privacy invariants live in `.cursor/rules/privacy.mdc`.
 
 ## Linear
 
-- [HUN-5](https://linear.app/hunter-seeker/issue/HUN-5) invite
-- [HUN-6](https://linear.app/hunter-seeker/issue/HUN-6) accept/decline
-- [HUN-8](https://linear.app/hunter-seeker/issue/HUN-8) private network
-- [HUN-7](https://linear.app/hunter-seeker/issue/HUN-7) notes/tags
-- [HUN-9](https://linear.app/hunter-seeker/issue/HUN-9) thin Person
-
-## Generator sample
-
-The Spring Initializr starter is throwaway. Replace it. Do not extend sample types or routes into the product.
-
-## Review
-
-After a change to invites, connections, Person, notes/tags, or auth, run `/interrogate`.
+- [HUN-9](https://linear.app/hunter-seeker/issue/HUN-9) User signs up and signs in
+- [HUN-5](https://linear.app/hunter-seeker/issue/HUN-5) Seeker invites Hunter by email
+- [HUN-6](https://linear.app/hunter-seeker/issue/HUN-6) Hunter accepts or declines an invite
+- [HUN-7](https://linear.app/hunter-seeker/issue/HUN-7) Seeker adds notes and tags
+- [HUN-8](https://linear.app/hunter-seeker/issue/HUN-8) Seeker lists and removes connections
+- [HUN-15](https://linear.app/hunter-seeker/issue/HUN-15) CI, local Postgres, and Testcontainers
