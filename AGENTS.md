@@ -8,7 +8,7 @@ Both Seekers and Hunters sign up on their own. A Seeker invites an existing Hunt
 
 Nisarg hand-writes core domain, service, and controller logic to practise DI, SOLID, and design patterns. He is new to Spring Boot (background: Java servlets).
 
-- Do not create or edit files for core logic (entities, migrations, repositories, services, controllers, DTOs) unless he explicitly asks.
+- Do not create or edit files for core logic (domain models, ports, services, controllers, JPA entities, migrations, DTOs) unless he explicitly asks.
 - Plumbing (build config, CI, Docker, Testcontainers), explanations, and reviews are fine.
 - Use `/guide-me` when coaching through design or implementation.
 
@@ -49,12 +49,12 @@ Source of truth is Linear (`HUN-5` through `HUN-9`). Do not invent extra routes.
 | `PATCH /connections/{id}` `{notes, tags}` | Seeker (`accepted` only) |
 | `DELETE /connections/{id}` | Seeker (`accepted` only, hard delete) |
 
-## Stack
+## Stack & Architecture
 
 - Java 25 (Temurin) + Spring Boot 4.2.0, Gradle Kotlin DSL (`./gradlew build`).
 - Package: `com.hunterseeker.connection`. Repo: `hs-connection-service`.
+- Single-module Hexagonal (Ports & Adapters): `domain/` (pure Java models/enums), `application/port/in/` & `application/port/out/` (interfaces), `application/service/` (plain Java use-case services), `adapter/in/web/` (`@RestController`s, DTO records, `@RestControllerAdvice`), `adapter/out/persistence/` (JPA `@Entity` classes, Spring Data repos, port adapters), and `config/` (Spring Security + bean wiring). No Spring or JPA imports in `domain/` or `application/`.
 - Spring Web, Validation, Spring Data JPA/Hibernate, PostgreSQL 19, Flyway (`ddl-auto=validate`), Testcontainers, Actuator, Spring Security OAuth2 Resource Server (Clerk JWT/JWKS).
-- Feature packages (`user/`, `invite/`, `connection/`), each with controller / service / repository.
 
 Conventions live in `.cursor/rules/java-spring.mdc`. Privacy invariants live in `.cursor/rules/privacy.mdc`.
 
