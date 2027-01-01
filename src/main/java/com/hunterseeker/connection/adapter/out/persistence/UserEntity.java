@@ -2,10 +2,11 @@ package com.hunterseeker.connection.adapter.out.persistence;
 
 import com.hunterseeker.connection.domain.UserRole;
 import jakarta.persistence.*;
+import org.springframework.data.domain.Persistable;
 
 @Entity
 @Table(name = "users")
-public class UserEntity {
+public class UserEntity implements Persistable<String> {
     @Id
     private String id;
 
@@ -17,6 +18,9 @@ public class UserEntity {
 
     @Enumerated(EnumType.STRING)
     private UserRole role;
+
+    @Transient
+    private boolean isNew = true;
 
     protected UserEntity() {
     }
@@ -47,5 +51,16 @@ public class UserEntity {
 
     public UserRole getRole() {
         return role;
+    }
+
+    @Override
+    public boolean isNew() {
+        return isNew;
+    }
+
+    @PrePersist
+    @PostLoad
+    void markNotNew() {
+        this.isNew = false;
     }
 }
